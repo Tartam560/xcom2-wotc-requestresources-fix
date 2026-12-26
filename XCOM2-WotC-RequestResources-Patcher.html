@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>XCOM 2 WotC • RequestResources</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0a141c;color:#e3edf3;font:16px/1.48 system-ui,sans-serif}main{max-width:780px;margin:4vh auto;padding:24px}header{color:#74e9cf;letter-spacing:2px;font: bold 13px monospace}h1{font-size:clamp(23px,5vw,36px);margin:7px 0}section{padding:20px;margin:18px 0;background:#122633;border:1px solid #295163;border-radius:8px}p{margin:9px 0}button,a{font:inherit;font-weight:bold;background:#74e9cf;border:none;color:#0b1c21;cursor:pointer;padding:11px 16px;border-radius:5px;text-decoration:none;display:inline-block}a[hidden]{display:none}code,output{overflow-wrap:anywhere;color:#a8e8f4}output{display:block;white-space:pre-line;font:14px/1.5 monospace;margin:14px 0 0}.warn{color:#ffcb84}li{margin:7px 0}ol{padding-left:22px}small{color:#aac0ce}h2{font-size:19px;margin:0}a{margin-top:14px}
+</style><main><header>XCOM 2 / WAR OF THE CHOSEN　•　PUBLIC BETA</header>
+<h1>RequestResources Load Fix</h1>
+<p>This patch aims to shorten the wait between launching a mission from the Avenger and the start of map loading. It lets <code>RequestResources</code> reuse the resource list instead of copying its strings on every call.</p>
+<p><b>Compatibility</b> — One Steam build of War of the Chosen for 64-bit Windows. The patcher checks the exact file using SHA-256. Long War of the Chosen is untested.</p>
+<p class="warn"><b>Experimental.</b> The patch invalidates any digital signature on the modified copy. Crashes or missing assets are possible. Close the game and back up your saves outside the game and cloud sync folders before testing, especially on Ironman.</p>
+<h2>Find the original file</h2>
+<p>In your XCOM 2 installation, open <code>XCom2-WarOfTheChosen\Binaries\Win64</code>. Enable file name extensions in File Explorer so you can identify <code>XCom2.exe</code>.</p>
+<section><input hidden type="file" id="file"><button id="pick">Select original XCom2.exe</button>
+<output id="result">This page works offline. Your file stays on your computer. The patcher creates a separate copy and leaves the original untouched.</output>
+<a hidden id="save" download="XCom2-RR-test.exe">Download patched copy</a></section>
+<h2>Install the patch</h2>
+<ol><li>Select the original file above. Once both checks pass, download <code>XCom2-RR-test.exe</code> to your Downloads folder.</li>
+<li>With the game closed, move the original <code>XCom2.exe</code> out of <code>Win64</code> to a safe folder outside the game installation. Keep it for rollback.</li>
+<li>Move the downloaded copy into <code>Win64</code> and rename it to <code>XCom2.exe</code>. Check that the name ends in a single <code>.exe</code>.</li>
+<li>Launch the game as usual. Test a backup save and check character models, equipment, audio and the first turn. If Windows or Steam blocks the game, restore the original.</li></ol>
+<h2>Restore the original</h2>
+<p>Close the game. Remove the patched <code>XCom2.exe</code> from <code>Win64</code> and move your original file back into that folder. Restore the original before resuming your main save.</p>
+<h2>Optional performance test</h2>
+<p>Launch the same mission from the same strategy save before and after patching. Keep a copy of <code>Launch.log</code> after each run. Measure the time from <code>LOADING MOVIE START</code> to the next <code>LoadMap</code> entry for that mission. This measures only the delay before map loading begins.</p>
+<small>The patch writes 41 bytes across two locations. SHA-256 checks verify both the original and the patched copy. No network connection is required.</small></main>
+<script>
+const file=document.querySelector('#file'), save=document.querySelector('#save'), result=document.querySelector('#result')
+const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),x=>x.toString(16).padStart(2,'0')).join('')
+document.querySelector('#pick').onclick=()=>{file.value='';file.click()}
+let job=0
+file.onchange=async()=>{
+ const id=++job, f=file.files[0]
+ if(save.href) URL.revokeObjectURL(save.href)
+ save.hidden=true
+ save.removeAttribute('href')
+ result.textContent='Checking the executable…'
+ try{
+ if(!f||f.size!==32006600) throw Error('Unexpected file size. Select the original WotC executable. No changes made.')
+ if(!window.crypto?.subtle) throw Error('Hash verification is unavailable. Open the saved HTML file in an up-to-date version of Firefox or Edge.')
+ const bytes=new Uint8Array(await f.arrayBuffer())
+ const before=await hash(bytes)
+ if(before!=='d830aad0bdc5aea35e3a62f51cbd7f0c22b4d297ac3c02cdea37a746fde110ae') throw Error('Unsupported build or previously modified file. No changes made.')
+ for(const [offset,data] of [[0xbbcb8f,'0f10060f114424280f57c00f11069090909090909090'],[0xbbcbce,'488d4c24280f10060f10090f110e0f11019090']]) bytes.set(data.match(/../g).map(x=>parseInt(x,16)),offset)
+ const after=await hash(bytes)
+ if(after!=='bf532a67089cb0069a81f595796cf1fe717b534adb97b145289ebc4c614c3f71') throw Error('The patched copy failed verification. Download blocked.')
+ if(id!==job)return
+ save.href=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+ result.textContent='Both checks passed. Your patched copy is ready.\nOriginal SHA-256\n'+before+'\nPatched SHA-256\n'+after
+ save.hidden=false
+ }catch(e){if(id===job)result.textContent=e.message}
+}
+</script></html>
